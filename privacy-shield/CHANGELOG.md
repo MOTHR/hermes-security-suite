@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [1.9.8] - 2026-12-13
+
 - **feat(ops t_c0a50b6f) — Dashboard-Controls: keyless-Fallback sichtbar machen**: der
   Production-Fallback in `config.py` erzwingt `enabled=False` NACH dem config-Merge, wenn
   `PRIVACY_SHIELD_KEY` unauflösbar ist — der Desktop-Toggle „Plugin enabled" sah aus wie ein
@@ -15,6 +17,22 @@
   serialisiert den RMW-Zyklus mit `fcntl.flock` und publishes via tempfile + `os.replace`
   (Commit 0ff9dd9; Wave-2-Delta-Verifikation agent-smith t_119b9b59: 2×100-Iter-PoC
   200/200 Keys, Lost-Update im Alt-Pattern reproduziert, Suite 1149p/7s).
+- **fix(Issue #5) — BIC-Blocklist-Delta: SNAPSHOT + Reporter-Compound-Words**
+  (Reporter thegreatjayiman, 20.11.2026): 33/34 Wörter der Reporter-Liste
+  waren auf v1.9.7 (main b8325c0) bereits blockiert (Word-Blocklist oder
+  ISO-3166-Country-Check); das einzige Leak war SNAPSHOT (Positionen 5–6 =
+  "SH" = Saint Helena, gültiger Country-Code) — ergänzt in
+  `_BIC_COMMON_WORDS`; MANIFEST und ENDPOINT zusätzlich als
+  Regressions-Insurance. Ferner führt der `scan_types()`-Fast-Pfad dasselbe
+  ISO-9362-Token-Gate (`_is_valid_bic_token`) aus wie `scan()` —
+  präexistierender FP seit v1.9.5 (ec49aa2) für reine Uppercase-Wörter
+  (bic/swift_code). Tests: `tests/test_issue5_bic_false_positives.py`
+  (4 neue Regressions-Tests, 7 echte Reporter-BICs bleiben maskiert).
+  Commit a343a56. Provenienz: Issue #5, Reporter-Verifikation
+  thegreatjayiman; Reviews: orakel t_d0f037c7 (REQUEST_CHANGES → F1
+  Text-Korrigendum: `SNAPSHOT[4:6] == "SH"` = Saint Helena, nicht Senegal,
+  umgesetzt) + Delta-Re-Review t_ab5780e4 (APPROVE, byte-exakter
+  Scope-Proof), seraph t_2724d463 (APPROVE). Suite 1157 passed / 7 skipped.
 
 ## [1.9.7] - 2026-11-21
 
