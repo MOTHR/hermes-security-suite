@@ -177,6 +177,61 @@ class TestIssue5BICContextCues:
         assert "SWIFT" in config.bic_context_cues
 
 
+# Reporter compound-word list (Issue #5 comment thread, 20.11.2026): offered
+# as canonical blocklist additions. Empirically verified 2026-12-13 against
+# main b8325c0 (v1.9.7): 33/34 words already blocked (word blocklist or the
+# ISO 3166-1 country check); the single leak is SNAPSHOT (positions 5-6 =
+# "SH", Saint Helena — a valid country code), which therefore must come
+# from the word blocklist. MANIFEST and ENDPOINT are added as regression insurance
+# even though the country check already rejects them.
+# Real BICs from the same reporter verification (all must keep masking).
+ISSUE5_REPORTER_REAL_BICS = [
+    "DEUTDEFF500",       # DE — 11-char with branch code
+    "CHASUS33XXX",       # US — Chase
+    "NWBKGB2L",          # GB
+    "BARCGB22",          # GB
+    "GENODEF1S02",       # DE — 11-char
+    "COBADEFF",          # DE — Commerzbank
+    "BYLADEMM",          # BY — Belarusbank
+]
+
+
+class TestIssue5ReporterCompoundList:
+    """Delta for the reporter's canonical compound-word list (20.11.2026)."""
+
+    def test_snapshot_is_not_masked(self, detector):
+        """SNAPSHOT must not mask: SH (Saint Helena) at positions 5-6 is a
+        valid ISO 3166-1 code, so only the word blocklist can reject it."""
+        for matches in (
+            [m for m in detector.scan("SNAPSHOT") if m.type == "bic"],
+            [
+                m
+                for m in detector.scan("SNAPSHOT")
+                if m.type in ("bic", "swift_code")
+            ],
+        ):
+            assert matches == [], "SNAPSHOT false positive must stay blocked"
+
+    def test_swift_type_also_blocks_snapshot(self, detector):
+        text = "SNAPSHOT SNAPSHOT SNAPSHOT"
+        matches = [m for m in detector.scan(text) if m.type == "swift_code"]
+        assert matches == []
+
+    def test_manifest_and_endpoint_insurance(self, detector):
+        for word in ("MANIFEST", "ENDPOINT"):
+            matches = [
+                m for m in detector.scan(word)
+                if m.type in ("bic", "swift_code")
+            ]
+            assert matches == [], f"False positive BIC for {word!r}"
+
+    def test_reporter_real_bics_still_mask(self, detector):
+        for bic in ISSUE5_REPORTER_REAL_BICS:
+            matches = [m for m in detector.scan(bic) if m.type == "bic"]
+            assert matches, f"Real BIC {bic!r} masked away by the fix"
+            assert matches[0].value == bic
+
+
 class TestIssue5BICRegexShape:
     """The raw _BIC_RE must only emit 8/11-char candidates (fix (a))."""
 
@@ -186,3 +241,29 @@ class TestIssue5BICRegexShape:
         for candidate in rd._BIC_RE.finditer("WORKFLOWX REVIEWER2 DEUTDEFF DEUTDEFF500"):
             token = candidate.group(0)
             assert len(token) in (8, 11), token
+
+
+class TestIssue5ScanTypesFastPath:
+    """scan_types() (fast check) must apply the same ISO 9362 gate as scan().
+
+    Fund 2026-12-13 (ad-hoc verification to t_ad1ed19d): the fast path only
+    required ``pattern.search`` — SNAPSHOT/SHUTDOWN/DATABASE reported both
+    ``bic`` and ``swift_code`` although scan() filters the same loose regex
+    through _is_valid_bic_token (regex_detector.py, _scan_pattern_block).
+    Pre-existing since v1.9.5 (ec49aa2), no production consumer found.
+    """
+
+    def test_scan_types_fast_path_applies_bic_gate(self, detector):
+        for word in ("SNAPSHOT", "SHUTDOWN", "DATABASE"):
+            types = detector.scan_types(word)
+            assert "bic" not in types, f"Fast-path false positive bic for {word!r}"
+            assert "swift_code" not in types, (
+                f"Fast-path false positive swift_code for {word!r}"
+            )
+
+    def test_scan_types_still_reports_real_bics(self, detector):
+        for bic in ("DEUTDEFF", "GENODEF1S02"):
+            types = detector.scan_types(bic)
+            assert {"bic", "swift_code"} <= types, (
+                f"Fast path lost real BIC {bic!r}: got {types!r}"
+            )

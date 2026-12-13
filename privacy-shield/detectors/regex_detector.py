@@ -817,6 +817,13 @@ _BIC_COMMON_WORDS = frozenset({
     "OVERVIEW",
     # 11-letter common words (strict 8/11 shape makes them rarer but real)
     "DELEGATIONS", "INTEGRATION", "MAINTENANCE", "PROCESSINGS",
+    # Reporter compound-word delta (Issue #5 comment thread, 20.11.2026,
+    # empirically verified 2026-12-13 against main b8325c0): 33/34 words of
+    # the reporter's list were already blocked; the single leak was
+    # SNAPSHOT ("SH" = Saint Helena, valid country code at positions 5-6).
+    # MANIFEST and ENDPOINT already fail the country check but are kept
+    # here as regression insurance for the reporter's canonical list.
+    "SNAPSHOT", "MANIFEST", "ENDPOINT",
 })
 
 
@@ -1513,6 +1520,16 @@ class RegexPIIDetector:
                 if pii_type == "passport_number":
                     m = pattern.search(normalized_text)
                     if m and not _passport_context_check(normalized_text, m.start(), m.end()):
+                        continue
+                # BIC / SWIFT code (Issue #5 rest): apply the same ISO 9362
+                # token gate as scan().  pattern.search alone reported plain
+                # uppercase words (SNAPSHOT, SHUTDOWN, ...) from the loose
+                # 8/11-char regex — pre-existing since v1.9.5 (ec49aa2).
+                if pii_type == "bic" or pii_type == "swift_code":
+                    if all(
+                        not _is_valid_bic_token(m.group(0))
+                        for m in pattern.finditer(normalized_text)
+                    ):
                         continue
                 types.add(pii_type)
         if is_seed_phrase(normalized_text):
